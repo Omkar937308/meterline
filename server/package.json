@@ -1,0 +1,26 @@
+{
+  "name": "meterline-server",
+  "version": "1.0.0",
+  "description": "Meterline AI pricing optimization backend",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "meterline",
+    "ai",
+    "llm",
+    "pricing"
+  ],
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
