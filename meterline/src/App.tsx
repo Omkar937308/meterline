@@ -153,9 +153,9 @@ function App() {
   useEffect(() => {
     const fetchPricing = async () => {
       try {
-        const response = await fetch(
-          'http://localhost:5000/api/pricing'
-        )
+const response = await fetch(
+  'https://meterline-api-k0i0.onrender.com/api/pricing'
+)
 
         if (!response.ok) {
           throw new Error('Failed to fetch pricing')
