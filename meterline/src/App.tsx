@@ -1729,8 +1729,30 @@ const response = await fetch(
               </div>
             ))}
           </div>
+                    {/* Save Report CTA */}
+          <div className="save-report-cta">
+            <h2>📄 Want to Save Your AI Cost Report?</h2>
+            <p>
+              Save your analysis and keep your AI cost optimization
+              results for future reference.
+            </p>
+
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() =>
+                document.getElementById('lead-capture')?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'center'
+                })
+              }
+            >
+              Save My Report ↓
+            </button>
+          </div>
           {/* Lead Capture Form */}
           <div
+          id="lead-capture"
             className="lead-capture-section"
             style={{
               maxWidth: '700px',

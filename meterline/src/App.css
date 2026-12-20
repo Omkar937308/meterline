@@ -1158,3 +1158,49 @@ footer {
     max-width: 190px;
   }
 }
+/* Save Report CTA */
+.save-report-cta {
+  max-width: 850px;
+  margin: 45px auto;
+  padding: 35px 25px;
+  text-align: center;
+  background: linear-gradient(135deg, #eff6ff, #e0e7ff);
+  border: 1px solid #c7d2fe;
+  border-radius: 18px;
+  box-shadow: 0 8px 25px rgba(30, 64, 175, 0.08);
+}
+
+.save-report-cta h2 {
+  color: #172554;
+  font-size: 25px;
+  margin-bottom: 12px;
+}
+
+.save-report-cta p {
+  color: #475569;
+  font-size: 15px;
+  margin-bottom: 22px;
+}
+
+.save-report-cta .primary-button {
+  padding: 13px 28px;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.save-report-cta .primary-button:hover {
+  transform: translateY(-2px);
+}
+
+@media (max-width: 600px) {
+  .save-report-cta {
+    margin: 25px 12px;
+    padding: 25px 16px;
+  }
+
+  .save-report-cta h2 {
+    font-size: 20px;
+  }
+}
