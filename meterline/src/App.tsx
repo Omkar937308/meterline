@@ -114,10 +114,116 @@ function isEligibleTextModel(item: PricingModel): boolean {
   )
 }
 
+type Workload = {
+  developer: string
+  provider: string
+  model: string
+  requests: string
+  inputTokens: string
+  outputTokens: string
+  taskType: string
+  quality: string
+  repeatedPrefix: string
+  batchTraffic: string
+}
+
+function parseQuantity(value: string): string {
+  const cleaned = value.replace(/[\s,]/g, '').toLowerCase()
+  const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*([km])?$/)
+  if (!match) return ''
+  const amount = Number(match[1])
+  const multiplier = match[2] === 'k' ? 1_000 : match[2] === 'm' ? 1_000_000 : 1
+  return String(Math.round(amount * multiplier))
+}
+
+function parseWorkloadDescription(
+  description: string,
+  availableModels: PricingModel[]
+): Partial<Workload> {
+  const text = description.toLowerCase()
+  const parsed: Partial<Workload> = {}
+
+  const requestMatch =
+    text.match(/([\d,.]+\s*[km]?)\s*(?:monthly\s*)?(?:api\s*)?(?:requests?|reqs|calls?)(?:\s*(?:per|\/)\s*month)?/i) ||
+    text.match(/(?:monthly|per month)\s*(?:usage|volume|traffic)?\s*(?:of\s*)?([\d,.]+\s*[km]?)\s*(?:requests?|calls?)/i)
+
+  const inputMatch =
+    text.match(/([\d,.]+\s*[km]?)\s*(?:average\s*)?input\s*tokens?/i) ||
+    text.match(/input\s*tokens?\s*(?:of|:|=)?\s*([\d,.]+\s*[km]?)/i)
+
+  const outputMatch =
+    text.match(/([\d,.]+\s*[km]?)\s*(?:average\s*)?output\s*tokens?/i) ||
+    text.match(/output\s*tokens?\s*(?:of|:|=)?\s*([\d,.]+\s*[km]?)/i)
+
+  if (requestMatch) parsed.requests = parseQuantity(requestMatch[1])
+  if (inputMatch) parsed.inputTokens = parseQuantity(inputMatch[1])
+  if (outputMatch) parsed.outputTokens = parseQuantity(outputMatch[1])
+
+  const repeatedMatch =
+    text.match(/(\d+(?:\.\d+)?)\s*%\s*(?:of\s*)?(?:the\s*)?(?:(?:input\s*)?tokens?|prompts?)\s*(?:are|is)?\s*(?:repeated|cached|reused)/i) ||
+    text.match(/(\d+(?:\.\d+)?)\s*%\s*(?:of\s*)?(?:the\s*)?(?:input\s*)?(?:tokens?\s*)?(?:are\s*)?(?:repeated|cached|reused|repeat(?:ed)?\s*(?:prompt\s*)?prefix)/i) ||
+    text.match(/(?:repeated|cached|reused)\s*(?:prompt\s*)?(?:prefix|tokens?)\s*(?:is|are|:|=)?\s*(\d+(?:\.\d+)?)\s*%/i)
+  const batchMatch =
+    text.match(/(\d+(?:\.\d+)?)\s*%\s*(?:of\s*)?(?:the\s*)?(?:traffic\s*)?(?:is\s*)?(?:batch|batched)(?:\s*traffic|\s*requests?)?/i) ||
+    text.match(/batch(?:\s*traffic|\s*requests?)?\s*(?:is|are|:|=)?\s*(\d+(?:\.\d+)?)\s*%/i)
+
+  if (repeatedMatch) parsed.repeatedPrefix = String(Number(repeatedMatch[1]))
+  if (batchMatch) parsed.batchTraffic = String(Number(batchMatch[1]))
+
+  if (/\b(code|coding|programming|software development)\b/.test(text)) {
+    parsed.taskType = 'Code Generation'
+  } else if (/\b(chatbot|chat assistant|customer support|conversation)\b/.test(text)) {
+    parsed.taskType = 'Chatbot'
+  } else if (/\b(summar(y|ize|ization)|summarising|summarizing)\b/.test(text)) {
+    parsed.taskType = 'Summarization'
+  } else if (/\b(data extraction|extract data|structured extraction)\b/.test(text)) {
+    parsed.taskType = 'Data Extraction'
+  } else if (/\b(rag|retrieval|question answering|q&a)\b/.test(text)) {
+    parsed.taskType = 'RAG / Q&A'
+  } else if (/\b(agentic|multi.step|agents)\b/.test(text)) {
+    parsed.taskType = 'Agentic / Multi-step'
+  }
+
+  if (/\b(frontier|must stay frontier|highest quality)\b/.test(text)) {
+    parsed.quality = 'Must Stay Frontier'
+  } else if (/\b(cheapest|lowest cost|as cheap as possible)\b/.test(text)) {
+    parsed.quality = 'Cheapest That Works'
+  } else if (/\b(good enough|balanced|moderate quality)\b/.test(text)) {
+    parsed.quality = 'Good Enough Is Fine'
+  }
+
+  // Match a model name against the live pricing catalogue. The longest match wins.
+  const matchingModels = availableModels
+    .filter(item => {
+      const modelName = String(item.model || '').toLowerCase().trim()
+      return modelName.length >= 3 && text.includes(modelName)
+    })
+    .sort((a, b) => b.model.length - a.model.length)
+
+  if (matchingModels.length > 0) {
+    const match = matchingModels[0]
+    parsed.developer = match.developer
+    parsed.provider = match.provider
+    parsed.model = `${match.provider}|||${match.model}`
+  } else {
+    const namedModel = availableModels.find(item => {
+      const shortName = String(item.model || '').split('/').pop()?.toLowerCase() || ''
+      return shortName.length >= 4 && text.includes(shortName)
+    })
+    if (namedModel) {
+      parsed.developer = namedModel.developer
+      parsed.provider = namedModel.provider
+      parsed.model = `${namedModel.provider}|||${namedModel.model}`
+    }
+  }
+
+  return parsed
+}
+
 function App() {
   const [showForm, setShowForm] = useState(false)
 
-  const [workload, setWorkload] = useState({
+  const [workload, setWorkload] = useState<Workload>({
     developer: '',
     provider: '',
     model: '',
@@ -129,6 +235,9 @@ function App() {
     repeatedPrefix: '0',
     batchTraffic: '0'
   })
+  const [plainEnglishInput, setPlainEnglishInput] = useState('')
+  const [plainEnglishMessage, setPlainEnglishMessage] = useState('')
+  const [parsedWorkloadJson, setParsedWorkloadJson] = useState<Partial<Workload> | null>(null)
 
   const [pricing, setPricing] = useState<PricingModel[]>([])
   const [loadingPricing, setLoadingPricing] = useState(true)
@@ -574,6 +683,62 @@ const response = await fetch(
     }, 100)
   }
 
+
+  // Convert a plain-English workload description into editable form values.
+  const handlePlainEnglishParse = () => {
+    if (!plainEnglishInput.trim()) {
+      setPlainEnglishMessage('Enter a short description of your AI workload first.')
+      return
+    }
+
+    if (loadingPricing || textPricing.length === 0) {
+      setPlainEnglishMessage('Live pricing models are still loading. Please wait and try again.')
+      return
+    }
+
+    const parsed = parseWorkloadDescription(plainEnglishInput, textPricing)
+    const parsedCount = Object.keys(parsed).length
+
+    if (parsedCount === 0) {
+      setPlainEnglishMessage(
+        'I could not identify the workload details. Please add values such as monthly requests, input tokens, output tokens, task type and model, or complete the form manually.'
+      )
+      return
+    }
+
+    const nextValues = { ...workload, ...parsed }
+    // If a new developer was identified without a provider/model, clear stale selections.
+    if (parsed.developer && !parsed.provider) {
+      nextValues.provider = ''
+      nextValues.model = ''
+    }
+    setWorkload(nextValues)
+    setParsedWorkloadJson(nextValues)
+
+    clearComparisonResults()
+    const missing: string[] = []
+    if (!nextValues.developer) missing.push('developer')
+    if (!nextValues.provider) missing.push('provider')
+    if (!nextValues.model) missing.push('model')
+    if (!nextValues.requests) missing.push('monthly requests')
+    if (!nextValues.inputTokens) missing.push('input tokens')
+    if (!nextValues.outputTokens) missing.push('output tokens')
+    if (!nextValues.taskType) missing.push('task type')
+    if (!nextValues.quality) missing.push('quality requirement')
+
+    setPlainEnglishMessage(
+      `Extracted ${parsedCount} field(s). Review and edit the form below.` +
+      (missing.length ? ` Still needed: ${missing.join(', ')}.` : ' All required fields appear to be filled.')
+    )
+
+    setTimeout(() => {
+      document.getElementById('manual-workload-form')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      })
+    }, 100)
+  }
+
   // Open Workload Form
   const openForm = () => {
     setShowForm(true)
@@ -685,7 +850,73 @@ const response = await fetch(
               </p>
             </div>
 
-            <form className="workload-form" onSubmit={handleSubmit}>
+
+            <div className="plain-english-panel" style={{
+              margin: '0 auto 28px',
+              padding: '22px',
+              maxWidth: '900px',
+              border: '1px solid #dbe4f0',
+              borderRadius: '14px',
+              background: '#f8fbff'
+            }}>
+              <h3 style={{ marginTop: 0 }}>💬 Describe Your AI Workload in Plain English</h3>
+              <p style={{ marginBottom: '12px' }}>
+                Example: I use GPT-4o for 40,000 requests per month, 2,000 input tokens and 500 output tokens per request, mainly for coding. 30% of prompts are repeated and 20% of traffic is batch. Good enough quality is fine.
+              </p>
+              <textarea
+                value={plainEnglishInput}
+                onChange={e => setPlainEnglishInput(e.target.value)}
+                rows={4}
+                placeholder="Describe your AI model, monthly requests, token usage, task, repeated prompts, batch traffic and quality needs..."
+                aria-label="Describe your AI workload in plain English"
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '13px',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '9px',
+                  font: 'inherit',
+                  resize: 'vertical',
+                  background: '#ffffff'
+                }}
+              />
+              <button
+                type="button"
+                className="analyze-button"
+                onClick={handlePlainEnglishParse}
+                disabled={loadingPricing || textPricing.length === 0}
+                style={{ marginTop: '12px' }}
+              >
+                ✨ Extract Workload Details
+              </button>
+              {plainEnglishMessage && (
+                <p role="status" aria-live="polite" style={{ marginBottom: 0 }}>
+                  {plainEnglishMessage}
+                </p>
+              )}
+              <p style={{ marginBottom: 0, fontSize: '13px', color: '#64748b' }}>
+                Review the extracted values below before analysis. You can edit any field or use the manual form if details are missing.
+              </p>
+              {parsedWorkloadJson && (
+                <details style={{ marginTop: '14px' }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+                    View extracted structured JSON
+                  </summary>
+                  <pre style={{
+                    overflowX: 'auto',
+                    padding: '12px',
+                    marginTop: '8px',
+                    borderRadius: '8px',
+                    background: '#eef2f7',
+                    fontSize: '12px'
+                  }}>
+                    {JSON.stringify(parsedWorkloadJson, null, 2)}
+                  </pre>
+                </details>
+              )}
+            </div>
+
+            <form id="manual-workload-form" className="workload-form" onSubmit={handleSubmit}>
               {/* AI Model Developer */}
               <div className="form-group">
                 <label>🧠 AI Model Developer</label>
@@ -1130,13 +1361,29 @@ const response = await fetch(
     )
   })()}
 </div>
+<div className="recommendation-card">
+  <span>🚀 Potential Savings with Best Alternative</span>
 
-                <div className="recommendation-card">
-                  <span>⚡ Total Optimization Savings</span>
-                  <h3>{formatUSD(costSummary.optimizationSavings)}</h3>
-                  <p>Normal cost minus optimized cost</p>
-                </div>
-              </div>
+  <h3>
+    {formatUSD(
+      comparisonResults.find(item => !item.isCurrent)?.monthlySavings ??
+      costSummary.optimizationSavings
+    )}
+  </h3>
+
+  <p>
+    Estimated savings by switching to the lowest-cost alternative model.
+  </p>
+
+  <strong>
+    Yearly:
+    {' '}
+    {formatUSD(
+      (comparisonResults.find(item => !item.isCurrent)?.monthlySavings ??
+      costSummary.optimizationSavings) * 12
+    )}
+  </strong>
+</div>
 
               <p className="comparison-notice">
                 Estimates depend on provider pricing, cache availability,
@@ -1144,10 +1391,10 @@ const response = await fetch(
                 the selected optimization assumptions increase estimated cost.
               </p>
             </div>
+          </div>
           )}
 
-          {/* Smart AI Recommendations */}
-          <div className="recommendation-section">
+          {/* Smart AI Recommendations */}          <div className="recommendation-section">
             <h2>✦ Meterline Smart Recommendations</h2>
 
             <div className="recommendation-grid">
