@@ -1,9 +1,20 @@
 
 const express = require('express');
 const cors = require('cors');
+const { createClient } = require('@supabase/supabase-js');
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+const supabase =
+  process.env.SUPABASE_URL &&
+  process.env.SUPABASE_SECRET_KEY
+    ? createClient(
+        process.env.SUPABASE_URL,
+        process.env.SUPABASE_SECRET_KEY
+      )
+    : null;
 
 app.use(express.json({ limit: '10kb' }));
 
@@ -288,6 +299,122 @@ app.get('/api/pricing', async (req, res) => {
     res.status(503).json({
       success: false,
       message: 'Unable to fetch live pricing. Please try again later.'
+    });
+  }
+});
+// Save lead to Supabase
+app.post('/api/leads', async (req, res) => {
+  try {
+    const {
+      name,
+      email,
+      company,
+      monthly_ai_spend,
+      workload
+    } = req.body;
+
+
+    if (!supabase) {
+  return res.status(503).json({
+    success: false,
+    message: 'Supabase is not configured'
+  });
+}
+
+    // Validate required fields
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.trim().length > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid name is required'
+      });
+    }
+
+    if (
+      typeof email !== 'string' ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid email is required'
+      });
+    }
+
+    if (
+      company != null &&
+      (typeof company !== 'string' || company.length > 150)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid company name'
+      });
+    }
+
+    if (
+      monthly_ai_spend != null &&
+      (
+        !Number.isFinite(Number(monthly_ai_spend)) ||
+        Number(monthly_ai_spend) < 0
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid monthly AI spend'
+      });
+    }
+
+    if (
+      workload != null &&
+      (
+        typeof workload !== 'object' ||
+        Array.isArray(workload)
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid workload data'
+      });
+    }
+
+    const { data, error } = await supabase
+      .from('leads')
+      .insert([{
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        company: company?.trim() || null,
+        monthly_ai_spend:
+          monthly_ai_spend == null
+            ? null
+            : Number(monthly_ai_spend),
+        workload: workload || null
+      }])
+      .select('id')
+      .single();
+
+    if (error) {
+      console.error('Supabase Lead Error:', error.message);
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to save lead'
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Lead saved successfully',
+      leadId: data.id
+    });
+
+  } catch (error) {
+    console.error('Lead API Error:', error.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
     });
   }
 });

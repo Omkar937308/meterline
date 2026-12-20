@@ -249,15 +249,62 @@ function App() {
   const [selectedBenchmark, setSelectedBenchmark] =
     useState<ReturnType<typeof getVerifiedBenchmark>>(undefined)
 
-  const [costSummary, setCostSummary] =
+const [costSummary, setCostSummary] =
     useState<CostSummary | null>(null)
 
-  const clearComparisonResults = () => {
+const [leadName, setLeadName] = useState('')
+const [leadEmail, setLeadEmail] = useState('')
+const [leadCompany, setLeadCompany] = useState('')
+const [leadLoading, setLeadLoading] = useState(false)
+const [leadMessage, setLeadMessage] = useState('')
+
+const handleLeadSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault()
+  setLeadLoading(true)
+  setLeadMessage('')
+
+  try {
+    const response = await fetch(
+      'https://meterline-api-k0i0.onrender.com/api/leads',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          name: leadName.trim(),
+          email: leadEmail.trim(),
+          company: leadCompany.trim(),
+          monthly_ai_spend: costSummary?.currentNormalCost ?? 0,
+          workload
+        })
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'Unable to save lead')
+    }
+
+    setLeadMessage('Thank you! Your details have been saved successfully.')
+    setLeadName('')
+    setLeadEmail('')
+    setLeadCompany('')
+  } catch (error) {
+    setLeadMessage(
+      error instanceof Error ? error.message : 'Something went wrong.'
+    )
+  } finally {
+    setLeadLoading(false)
+  }
+}
+
+const clearComparisonResults = () => {
     setComparisonResults([])
     setSelectedBenchmark(undefined)
     setCostSummary(null)
-  }
-
+}
   // Fetch Live AI Pricing
   useEffect(() => {
     const fetchPricing = async () => {
@@ -1682,6 +1729,77 @@ const response = await fetch(
               </div>
             ))}
           </div>
+          {/* Lead Capture Form */}
+          <div
+            className="lead-capture-section"
+            style={{
+              maxWidth: '700px',
+              margin: '50px auto 30px',
+              padding: '30px',
+              background: '#f8fbff',
+              border: '1px solid #dbe4f0',
+              borderRadius: '16px'
+            }}
+          >
+            <h2>Get Your AI Cost Optimization Report</h2>
+
+            <p>
+              Enter your details to save your AI workload analysis.
+            </p>
+
+            <form onSubmit={handleLeadSubmit}>
+              <div className="form-group">
+                <label htmlFor="lead-name">Full Name *</label>
+                <input
+                  id="lead-name"
+                  type="text"
+                  value={leadName}
+                  onChange={e => setLeadName(e.target.value)}
+                  placeholder="Enter your full name"
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="lead-email">Email Address *</label>
+                <input
+                  id="lead-email"
+                  type="email"
+                  value={leadEmail}
+                  onChange={e => setLeadEmail(e.target.value)}
+                  placeholder="Enter your email"
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="lead-company">Company Name</label>
+                <input
+                  id="lead-company"
+                  type="text"
+                  value={leadCompany}
+                  onChange={e => setLeadCompany(e.target.value)}
+                  placeholder="Enter your company name"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={leadLoading}
+              >
+                {leadLoading ? 'Saving...' : 'Save My Analysis'}
+              </button>
+
+              {leadMessage && (
+                <p role="status" aria-live="polite">
+                  {leadMessage}
+                </p>
+              )}
+            </form>
+          </div>
+
+
         </section>
       )}
 
